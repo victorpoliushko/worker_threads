@@ -2,7 +2,7 @@
   "name": "proofreading-multithread",
   "private": true,
   "version": "1.0.0",
-  "description": "Курсова: однопотокова vs багатопотокова коректура рукописів (React + Node.js, Web Workers + worker_threads)",
+  "description": "Курсова: однопотокова vs багатопотокова коректура рукописів (React + Node.js, worker_threads)",
   "workspaces": ["client", "server"],
   "scripts": {
     "dev": "concurrently -n server,client -c blue,magenta \"npm run dev -w server\" \"npm run dev -w client\"",

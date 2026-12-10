@@ -27,8 +27,8 @@ export const WORD_RE = /[\p{L}ʼ'’]+/gu;
 let cached: Dictionary | null = null;
 
 /**
- * The spelling dictionary: every word form used in the original (published) demo books.
- * Built once per thread on first use (each worker thread has its own copy in its own memory).
+ * Словник для перевірки орфографії: усі словоформи з оригінальних (опублікованих) демо-книжок.
+ * Будується один раз на потік при першому використанні (кожен worker має власну копію у своїй пам'яті).
  */
 export function buildDictionary(): Dictionary {
   if (cached) return cached;
@@ -46,6 +46,7 @@ export function buildDictionary(): Dictionary {
   return (cached = { words: new Set(freq.keys()), byLength });
 }
 
+// Лічильники помилок усіх типів, заповнені нулями.
 export function emptyCounts(): IssueCounts {
   return Object.fromEntries(ISSUE_TYPES.map((t) => [t, 0])) as IssueCounts;
 }
@@ -56,6 +57,7 @@ let rowA = new Uint16Array(64);
 let rowB = new Uint16Array(64);
 let rowC = new Uint16Array(64);
 
+// Відстань редагування між словами (вставка, видалення, заміна, перестановка); якщо більше за `max`, повертає max + 1.
 function editDistance(a: string, b: string, max: number): number {
   const n = a.length;
   const m = b.length;
@@ -94,8 +96,8 @@ function editDistance(a: string, b: string, max: number): number {
 }
 
 /**
- * Spell-checker suggestions: the unknown word is compared with every dictionary word of a similar
- * length (tens of thousands of words), and the 3 closest ones are offered. This is the CPU-heavy part.
+ * Варіанти виправлення: невідоме слово порівнюється з кожним словом словника схожої довжини
+ * (десятки тисяч слів), і пропонуються 3 найближчі. Це найважча для процесора частина.
  */
 function suggest(word: string, dict: Dictionary): string {
   const found: { w: string; d: number }[] = [];
@@ -114,6 +116,7 @@ function suggest(word: string, dict: Dictionary): string {
     .join(', ');
 }
 
+// Уривок тексту навколо помилки (±18 знаків) для показу користувачу.
 function excerpt(text: string, offset: number, length: number): string {
   const start = Math.max(0, offset - 18);
   const end = Math.min(text.length, offset + length + 18);
@@ -140,11 +143,13 @@ const RULES: Rule[] = [
   },
 ];
 
+// Перевіряє один фрагмент: спершу типографічні правила, потім орфографію; повертає лічильники й приклади.
 export function proofreadChapter(chapter: Chapter, dict: Dictionary): ChapterReport {
   const { text } = chapter;
   const counts = emptyCounts();
   const samples: Issue[] = [];
 
+  // Враховує помилку; перший приклад кожного типу зберігається.
   const add = (type: IssueType, offset: number, length: number, suggestion: string) => {
     counts[type]++;
     if (counts[type] === 1) {
@@ -177,6 +182,7 @@ export function proofreadChapter(chapter: Chapter, dict: Dictionary): ChapterRep
   return { chapter: chapter.index, words, chars: text.length, counts, samples };
 }
 
+// Швидкий хеш FNV-1a рядка — контрольна сума для порівняння результатів.
 export function fnv1a(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -186,7 +192,7 @@ export function fnv1a(s: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-/** Merge per-chapter reports (the "reduce" step — always done on the main thread). */
+/** Зливає звіти фрагментів в один (крок «reduce» — завжди в головному потоці). */
 export function summarize(reports: ChapterReport[]): ProofSummary {
   const sorted = [...reports].sort((a, b) => a.chapter - b.chapter);
   const counts = emptyCounts();

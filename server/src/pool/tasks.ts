@@ -9,6 +9,7 @@ import { autofix } from '../domain/typography.ts';
 
 let dictionary: Dictionary | null = null; // built once per thread, on first use
 
+// Перевіряє один фрагмент і переводить позиції помилок у позиції всього рукопису.
 export function proofreadPart(part: TextPart, dict: Dictionary) {
   const report = proofreadChapter({ index: part.index, title: '', text: part.text }, dict);
   for (const s of report.samples) s.offset += part.offset; // position in the whole manuscript
@@ -16,9 +17,13 @@ export function proofreadPart(part: TextPart, dict: Dictionary) {
 }
 
 export const handlers = {
+  // Коректура фрагмента (словник будується один раз на потік).
   proofread: (part: TextPart) => proofreadPart(part, (dictionary ??= buildDictionary())),
+  // Статистика частини тексту.
   stats: (text: string) => computeStats(text),
+  // Автовиправлення типографіки в частині тексту.
   autofix: (text: string) => autofix(text),
+  // Пошук і заміна в частині тексту.
   replace: (p: { text: string; options: ReplaceOptions }) => replaceInText(p.text, p.options),
 };
 

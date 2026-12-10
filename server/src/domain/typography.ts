@@ -18,6 +18,7 @@ export const FIX_RULES: FixRule[] = [
 
 export type FixCounts = Record<string, number>;
 
+// Застосовує всі правила по черзі й рахує, скільки виправлень зробило кожне.
 export function autofix(text: string): { text: string; counts: FixCounts } {
   const counts: FixCounts = {};
   let out = text;
@@ -33,6 +34,7 @@ export function autofix(text: string): { text: string; counts: FixCounts } {
   return { text: out, counts };
 }
 
+// Складає лічильники виправлень з усіх частин.
 export function mergeFixCounts(parts: FixCounts[]): FixCounts {
   const total: FixCounts = {};
   for (const p of parts) for (const k in p) total[k] = (total[k] ?? 0) + p[k];

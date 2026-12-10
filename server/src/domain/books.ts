@@ -47,7 +47,7 @@ export const BOOKS: Book[] = [
 const DATA_DIR = new URL('../../data/books/', import.meta.url);
 const cache = new Map<string, string>();
 
-/** The original text of a book exactly as published. */
+/** Оригінальний текст книжки, як його опубліковано (читається з диска один раз і кешується). */
 export function readBook(file: string): string {
   let text = cache.get(file);
   if (text == null) {

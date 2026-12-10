@@ -34,32 +34,39 @@ export interface Choice {
 }
 
 interface Tool {
+  // Однопотокова реалізація.
   single(input: ToolInput): ToolOutput;
+  // Багатопотокова реалізація через пул.
   multi(input: ToolInput, pool: WorkerPool, threads: number): Promise<ToolOutput>;
+  // Вибирає швидший спосіб за розміром тексту.
   choose(chars: number, threads: number): Choice;
 }
 
 const formatters = new Map<number, Intl.NumberFormat>(); // creating a formatter is slow, so reuse them
+// Форматує число по-українськи (пробіли між розрядами, кома в дробах).
 const n = (x: number, digits = 0) => {
   let f = formatters.get(digits);
   if (!f) formatters.set(digits, (f = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: digits, minimumFractionDigits: digits })));
   return f.format(x);
 };
+// Кількість авторських аркушів (1 аркуш = 40 000 знаків).
 const sheets = (chars: number) => n(chars / 40_000, 1);
 const dictionary = buildDictionary();
 
 /* ---------- plain-language reasons for the automatic choice ---------- */
 
 const reason = {
+  // Пояснення, чому вибрано один потік.
   small: (chars: number) =>
     `Текст невеликий (${n(chars)} знаків). Розподіл роботи між потоками забере більше часу, ніж сама робота, тож швидше виконати все одразу в одному потоці.`,
+  // Пояснення, чому вибрано багато потоків.
   big: (chars: number, threads: number) =>
     `Текст великий (${n(chars)} знаків), а роботу можна поділити на незалежні частини. ${threads} потоків опрацьовують їх одночасно, і це в рази швидше.`,
 };
 
 /**
- * Picks multi-threading only when the text is larger than `threshold` characters.
- * Thresholds are where many threads started to win in `npm run bench` (Apple M1 Pro, 8 threads).
+ * Вибирає багатопотоковість лише тоді, коли текст має щонайменше `threshold` знаків.
+ * Пороги — це точки, де багато потоків почали вигравати в `npm run bench` (Apple M1 Pro, 8 потоків).
  */
 const bySize =
   (threshold: number, smallReason: (chars: number) => string = reason.small): Tool['choose'] =>
@@ -79,6 +86,7 @@ const ISSUE_LABELS: Record<IssueType, string> = {
   'repeated-word': 'Повтор слова',
 };
 
+// Перетворює підсумок коректури на вигляд для клієнта: заголовок, лічильники, приклади помилок.
 function proofView(s: ProofSummary): ResultView {
   return {
     headline: `Знайдено ${n(s.totalIssues)} помилок на ${n(s.words)} слів`,
@@ -96,16 +104,19 @@ function proofView(s: ProofSummary): ResultView {
 }
 
 const proofread: Tool = {
+  // Один потік: перевіряє фрагменти тексту один за одним.
   single({ manuscript }) {
     const reports = splitText(manuscript!.text).map((p) => proofreadPart(p, dictionary)); // fragments one after another
     const s = summarize(reports);
     return { view: proofView(s), checksumSource: s.checksum };
   },
+  // Багато потоків: фрагменти перевіряються одночасно в пулі.
   async multi({ manuscript }, pool) {
     const reports = await pool.runAll('proofread', splitText(manuscript!.text)); // fragments at the same time
     const s = summarize(reports);
     return { view: proofView(s), checksumSource: s.checksum };
   },
+  // Багато потоків — від 50 000 знаків.
   choose: bySize(50_000, (chars) =>
     chars <= 60_000
       ? `Текст невеликий (${n(chars)} знаків): він перевіряється одним фрагментом, і ділити нема чого. Один потік зробить це без зайвих витрат.`
@@ -115,6 +126,7 @@ const proofread: Tool = {
 
 /* ---------- statistics ---------- */
 
+// Формує вигляд статистики: лічильники та 10 найчастіших слів.
 function statsView(s: TextStats): ResultView {
   const top = topWords(s.freq, 10);
   return {
@@ -132,24 +144,29 @@ function statsView(s: TextStats): ResultView {
   };
 }
 
+// Рядок для перевірки, що обидва способи дали однакову статистику.
 const statsChecksum = (s: TextStats) =>
   JSON.stringify([s.chars, s.charsNoSpaces, s.words, s.sentences, s.paragraphs, topWords(s.freq, 10)]);
 
 const stats: Tool = {
+  // Один потік: рахує статистику всього тексту одразу.
   single({ manuscript }) {
     const s = computeStats(manuscript!.text);
     return { view: statsView(s), checksumSource: statsChecksum(s) };
   },
+  // Багато потоків: текст ділиться на N частин, кожен потік рахує свою, потім результати зливаються.
   async multi({ manuscript }, pool, threads) {
     const parts = splitIntoN(manuscript!.text, threads);
     const s = mergeStats(await pool.runAll('stats', parts.map((p) => p.text)));
     return { view: statsView(s), checksumSource: statsChecksum(s) };
   },
+  // Багато потоків — від 10 000 знаків.
   choose: bySize(10_000),
 };
 
 /* ---------- typography autofix ---------- */
 
+// Формує вигляд результату автовиправлення: скільки місць виправлено за кожним правилом.
 function fixView(counts: FixCounts): ResultView {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   return {
@@ -159,20 +176,24 @@ function fixView(counts: FixCounts): ResultView {
 }
 
 const autofixTool: Tool = {
+  // Один потік: виправляє весь текст одразу.
   single({ manuscript }) {
     const r = autofix(manuscript!.text);
     return { view: fixView(r.counts), newText: r.text, checksumSource: r.text };
   },
+  // Багато потоків: кожен виправляє свою частину, потім частини склеюються.
   async multi({ manuscript }, pool, threads) {
     const results = await pool.runAll('autofix', splitIntoN(manuscript!.text, threads).map((p) => p.text));
     const text = results.map((r) => r.text).join('');
     return { view: fixView(mergeFixCounts(results.map((r) => r.counts))), newText: text, checksumSource: text };
   },
+  // Багато потоків — від 50 000 знаків.
   choose: bySize(50_000),
 };
 
 /* ---------- find & replace ---------- */
 
+// Перевіряє й читає параметри пошуку із запиту.
 function replaceOptions(params: Record<string, unknown>): ReplaceOptions {
   const find = String(params.find ?? '');
   if (!find.trim()) throw new Error('Вкажіть, що шукати');
@@ -180,6 +201,7 @@ function replaceOptions(params: Record<string, unknown>): ReplaceOptions {
   return { find, replace: String(params.replace ?? ''), matchCase: Boolean(params.matchCase), wholeWord: Boolean(params.wholeWord) };
 }
 
+// Формує вигляд результату заміни з прикладами.
 function replaceView(o: ReplaceOptions, count: number, examples: string[]): ResultView {
   return {
     headline: count ? `Замінено ${n(count)} разів: «${o.find}» → «${o.replace}»` : `«${o.find}» не знайдено`,
@@ -193,11 +215,13 @@ function replaceView(o: ReplaceOptions, count: number, examples: string[]): Resu
 }
 
 const replace: Tool = {
+  // Один потік: заміна в усьому тексті.
   single({ manuscript, params }) {
     const o = replaceOptions(params);
     const r = replaceInText(manuscript!.text, o);
     return { view: replaceView(o, r.count, r.examples), newText: r.text, checksumSource: r.text };
   },
+  // Багато потоків: заміна в частинах паралельно, потім частини склеюються, а кількості замін додаються.
   async multi({ manuscript, params }, pool, threads) {
     const o = replaceOptions(params);
     const parts = splitIntoN(manuscript!.text, threads);
@@ -206,6 +230,7 @@ const replace: Tool = {
     const count = results.reduce((a, r) => a + r.count, 0);
     return { view: replaceView(o, count, results.flatMap((r) => r.examples).slice(0, 5)), newText: text, checksumSource: text };
   },
+  // Багато потоків — лише від 1 000 000 знаків: заміна надто швидка, щоб ділити менші тексти.
   choose: bySize(
     1_000_000,
     (chars) =>
@@ -215,10 +240,12 @@ const replace: Tool = {
 
 /* ---------- whole library ---------- */
 
+// Ділить кожен рукопис бібліотеки на фрагменти й запам'ятовує, якому рукопису належить фрагмент.
 function libraryParts(library: Manuscript[]) {
   return library.flatMap((m, mi) => splitText(m.text).map((part) => ({ mi, part })));
 }
 
+// Формує таблицю результатів по кожному рукопису бібліотеки.
 function libraryView(library: Manuscript[], tagged: { mi: number }[], reports: ChapterReport[]): ResultView {
   const per = library.map((m, mi) => summarize(reports.filter((_, i) => tagged[i].mi === mi)));
   const total = per.reduce((a, s) => a + s.totalIssues, 0);
@@ -240,16 +267,19 @@ function libraryView(library: Manuscript[], tagged: { mi: number }[], reports: C
 }
 
 const libraryProofread: Tool = {
+  // Один потік: усі фрагменти всіх рукописів по черзі.
   single({ library }) {
     const tagged = libraryParts(library);
     const reports = tagged.map((t) => proofreadPart(t.part, dictionary));
     return { view: libraryView(library, tagged, reports), checksumSource: summarize(reports).checksum };
   },
+  // Багато потоків: усі фрагменти всієї бібліотеки йдуть у спільну чергу пулу.
   async multi({ library }, pool) {
     const tagged = libraryParts(library);
     const reports = await pool.runAll('proofread', tagged.map((t) => t.part));
     return { view: libraryView(library, tagged, reports), checksumSource: summarize(reports).checksum };
   },
+  // Багато потоків — від 100 000 знаків (сумарно по бібліотеці).
   choose: bySize(100_000),
 };
 

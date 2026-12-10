@@ -8,7 +8,7 @@ export interface TextPart {
   text: string;
 }
 
-/** Splits into parts of roughly `targetSize` characters. Joining all parts gives back the exact text. */
+/** Ділить текст на частини приблизно по `targetSize` знаків (по межі абзацу). Склеєні частини дають точно вихідний текст. */
 export function splitText(text: string, targetSize = 60_000): TextPart[] {
   const parts: TextPart[] = [];
   let start = 0;
@@ -25,7 +25,7 @@ export function splitText(text: string, targetSize = 60_000): TextPart[] {
   return parts;
 }
 
-/** Splits into exactly `n` (or fewer) parts — one per thread. */
+/** Ділить текст на `n` (або менше) частин — по одній на потік. */
 export function splitIntoN(text: string, n: number): TextPart[] {
   return splitText(text, Math.max(1, Math.ceil(text.length / n)));
 }

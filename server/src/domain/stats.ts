@@ -12,6 +12,7 @@ export interface TextStats {
 
 const WORD_RE = /[\p{L}ʼ'’]+/gu;
 
+// Рахує знаки, слова, речення, абзаци й частоту слів (від 4 літер).
 export function computeStats(text: string): TextStats {
   let words = 0;
   const freq = new Map<string, number>();
@@ -38,6 +39,7 @@ export function computeStats(text: string): TextStats {
   return { chars: text.length, charsNoSpaces: text.length - spaces, words, sentences, paragraphs, freq };
 }
 
+// Складає статистику частин в одну загальну.
 export function mergeStats(parts: TextStats[]): TextStats {
   const total: TextStats = { chars: 0, charsNoSpaces: 0, words: 0, sentences: 0, paragraphs: 0, freq: new Map<string, number>() };
   for (const p of parts) {
@@ -51,6 +53,7 @@ export function mergeStats(parts: TextStats[]): TextStats {
   return total;
 }
 
+// N найчастіших слів (за однакової частоти — за алфавітом).
 export function topWords(freq: Map<string, number>, n = 10): [string, number][] {
   return [...freq]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))

@@ -21,14 +21,17 @@ const PORT = Number(process.env.PORT ?? 3001);
 const CPU_COUNT = os.availableParallelism();
 const DEFAULT_THREADS = Math.min(CPU_COUNT, 8);
 
+// Інформація про сервер: кількість ядер, потоки за замовчуванням, модель CPU, версія Node.
 app.get('/api/info', (_req, res) => {
   res.json({ cpus: CPU_COUNT, defaultThreads: DEFAULT_THREADS, cpuModel: os.cpus()[0]?.model, node: process.version });
 });
 
 /* ---------- library ---------- */
 
+// Список усіх рукописів (без текстів).
 app.get('/api/manuscripts', (_req, res) => res.json(listManuscripts()));
 
+// Завантаження нового рукопису від користувача.
 app.post('/api/manuscripts', (req, res) => {
   const { title, author, text } = req.body ?? {};
   if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: 'Файл порожній' });
@@ -36,17 +39,20 @@ app.post('/api/manuscripts', (req, res) => {
   res.json(info(m));
 });
 
+// Додає демо-книжки, яких бракує, і повертає оновлений список.
 app.post('/api/manuscripts/demo', (_req, res) => {
   loadDemos();
   res.json(listManuscripts());
 });
 
+// Перші `limit` знаків тексту рукопису (для попереднього перегляду).
 app.get('/api/manuscripts/:id/text', (req, res) => {
   const m = getManuscript(req.params.id);
   if (!m) return res.status(404).json({ error: 'Рукопис не знайдено' });
   res.json({ text: m.text.slice(0, Number(req.query.limit ?? 3000)) });
 });
 
+// Віддає повний текст рукопису як .txt файл.
 app.get('/api/manuscripts/:id/download', (req, res) => {
   const m = getManuscript(req.params.id);
   if (!m) return res.status(404).end();
@@ -55,6 +61,7 @@ app.get('/api/manuscripts/:id/download', (req, res) => {
   res.send(m.text);
 });
 
+// Повертає рукопис до оригіналу або до навчальної копії з помилками.
 app.post('/api/manuscripts/:id/restore', (req, res) => {
   const m = getManuscript(req.params.id);
   if (!m) return res.status(404).json({ error: 'Рукопис не знайдено' });
@@ -62,6 +69,7 @@ app.post('/api/manuscripts/:id/restore', (req, res) => {
   res.json(info(m));
 });
 
+// Видаляє рукопис з бібліотеки.
 app.delete('/api/manuscripts/:id', (req, res) => {
   removeManuscript(req.params.id);
   res.json({ ok: true });
@@ -69,6 +77,7 @@ app.delete('/api/manuscripts/:id', (req, res) => {
 
 /* ---------- tools ---------- */
 
+// Запускає інструмент у вибраному режимі (auto / compare / single / multi) і повертає результат із замірами часу.
 app.post('/api/tools/:tool', async (req, res) => {
   const { manuscriptId = null, mode = 'auto', threads = DEFAULT_THREADS, params = {} } = req.body ?? {};
   if (!['auto', 'compare', 'single', 'multi'].includes(mode)) return res.status(400).json({ error: 'Невідомий режим' });

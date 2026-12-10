@@ -7,12 +7,14 @@ export interface ReplaceOptions {
   wholeWord: boolean;
 }
 
+// Будує регулярний вираз для пошуку: екранує спецсимволи, враховує «ціле слово» та регістр.
 function buildRegex(o: ReplaceOptions): RegExp {
   const escaped = o.find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const body = o.wholeWord ? `(?<![\\p{L}\\d])${escaped}(?![\\p{L}\\d])` : escaped;
   return new RegExp(body, o.matchCase ? 'gu' : 'giu');
 }
 
+// Замінює всі збіги в тексті; повертає новий текст, кількість замін і до 5 прикладів.
 export function replaceInText(text: string, o: ReplaceOptions): { text: string; count: number; examples: string[] } {
   if (!o.find) return { text, count: 0, examples: [] };
   const re = buildRegex(o);

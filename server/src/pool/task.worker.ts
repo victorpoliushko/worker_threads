@@ -8,6 +8,7 @@ import { handlers, type FromWorker, type ToWorker } from './tasks.ts';
 if (!parentPort) throw new Error('task.worker.ts must be started as a worker thread');
 const port = parentPort;
 
+// Отримує задачу від головного потоку, виконує її і відсилає результат (або помилку) назад.
 port.on('message', async (msg: ToWorker) => {
   const t0 = performance.now();
   try {
@@ -19,4 +20,5 @@ port.on('message', async (msg: ToWorker) => {
   }
 });
 
+// Повідомляє пулу, що потік запустився і готовий до роботи.
 port.postMessage({ kind: 'ready' } satisfies FromWorker);

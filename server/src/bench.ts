@@ -14,6 +14,7 @@ const params: Partial<Record<ToolId, Record<string, unknown>>> = {
   replace: { find: 'се', replace: 'це', wholeWord: true },
 };
 
+// Найкращий із 3 запусків час (у секундах) для інструмента, способу й рукопису.
 async function time(toolId: ToolId, method: Method, manuscriptIndex: number) {
   const library = allManuscripts();
   const input = { manuscript: library[manuscriptIndex], library, params: params[toolId] ?? {} };

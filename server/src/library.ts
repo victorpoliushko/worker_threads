@@ -16,11 +16,13 @@ export interface Manuscript extends ManuscriptInfo {
 const store = new Map<string, Manuscript>();
 let seq = 1;
 
+// Дані про рукопис без самих текстів (для відповіді клієнту).
 export function info(m: Manuscript): ManuscriptInfo {
   const { text: _t, original: _o, training: _tr, ...rest } = m;
   return rest;
 }
 
+// Додає рукопис у бібліотеку: нормалізує перенесення рядків і видає новий id.
 export function addManuscript(title: string, author: string, text: string, source: 'demo' | 'upload'): Manuscript {
   const clean = text.replace(/\r\n?/g, '\n');
   const m: Manuscript = {
@@ -38,7 +40,7 @@ export function addManuscript(title: string, author: string, text: string, sourc
   return m;
 }
 
-/** Adds the demo books that are missing. Each starts as a proofreading training copy. */
+/** Додає демо-книжки, яких ще немає. Кожна починається як навчальна копія з помилками. */
 export function loadDemos() {
   const known = buildDictionary().words;
   for (const book of BOOKS) {
@@ -52,19 +54,24 @@ export function loadDemos() {
   }
 }
 
+// Список рукописів без текстів.
 export const listManuscripts = () => [...store.values()].map(info);
+// Рукопис за id.
 export const getManuscript = (id: string) => store.get(id);
+// Усі рукописи разом із текстами.
 export const allManuscripts = () => [...store.values()];
 
+// Замінює текст рукопису й оновлює кількість знаків та версію (оригінал / навчальна / змінена).
 export function updateText(m: Manuscript, text: string) {
   m.text = text;
   m.chars = text.length;
   m.version = text === m.original ? 'original' : text === m.training ? 'training' : 'edited';
 }
 
-/** Back to the published text, or (demo books) back to the training copy with mistakes. */
+/** Повертає опублікований текст або (для демо-книжок) навчальну копію з помилками. */
 export function restore(m: Manuscript, to: 'original' | 'training') {
   updateText(m, to === 'training' && m.training != null ? m.training : m.original);
 }
 
+// Видаляє рукопис.
 export const removeManuscript = (id: string) => store.delete(id);

@@ -3,7 +3,7 @@
 
 const ALPHABET = 'абвгґдеєжзиіїйклмнопрстуфхцчшщьюя';
 
-/** Small seeded PRNG (mulberry32). */
+/** Простий генератор псевдовипадкових чисел із seed (mulberry32): однаковий seed — однакова послідовність. */
 export function createRandom(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -15,7 +15,7 @@ export function createRandom(seed: number): () => number {
   };
 }
 
-/** One typing mistake: a wrong, extra, missing or swapped letter. Never produces a real word. */
+/** Одна друкарська помилка: неправильна, зайва, пропущена або переставлена літера. Ніколи не дає справжнього слова. */
 function makeTypo(word: string, rnd: () => number, known: Set<string>): string | null {
   for (let attempt = 0; attempt < 10; attempt++) {
     const chars = [...word];
@@ -39,8 +39,8 @@ export interface TrainingCopy {
 }
 
 /**
- * Inserts about one spelling mistake per `wordsPerTypo` words, and some typography mistakes:
- * a hyphen instead of a dash, straight quotes, "..." instead of "…", double spaces.
+ * Вставляє приблизно одну орфографічну помилку на `wordsPerTypo` слів і трохи типографічних:
+ * дефіс замість тире, прямі лапки, "..." замість "…", подвійні пробіли.
  */
 export function makeTrainingCopy(original: string, seed: number, known: Set<string>, wordsPerTypo = 300): TrainingCopy {
   const rnd = createRandom(seed);

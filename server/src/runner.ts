@@ -9,6 +9,7 @@ import { tools, type ToolInput, type ToolOutput } from './tools.ts';
 // Pools of threads are created once and reused (one per thread count).
 const pools = new Map<number, WorkerPool>();
 
+// Повертає готовий пул на `threads` потоків; створює його при першому зверненні.
 export async function getPool(threads: number): Promise<WorkerPool> {
   let pool = pools.get(threads);
   if (!pool) {
@@ -19,6 +20,7 @@ export async function getPool(threads: number): Promise<WorkerPool> {
   return pool;
 }
 
+// Один запуск інструмента одним способом (single або multi) із заміром часу.
 async function runOnce(toolId: ToolId, input: ToolInput, method: Method, threads: number) {
   const tool = tools[toolId];
   const pool = method === 'multi' ? await getPool(threads) : null; // thread start-up is not part of the job
@@ -29,9 +31,9 @@ async function runOnce(toolId: ToolId, input: ToolInput, method: Method, threads
 }
 
 /**
- * Runs every tool both ways a few times on a small text when the server starts, so the JavaScript engine
- * has compiled the code in the main thread and in every helper thread. Otherwise the very first
- * measurement would include this one-time warm-up and look slower than it really is.
+ * «Прогрів» під час старту сервера: кілька разів запускає кожен інструмент обома способами на малому тексті,
+ * щоб рушій JavaScript скомпілював код і в головному потоці, і в кожному допоміжному.
+ * Інакше перший замір включав би цей одноразовий прогрів і виглядав би повільнішим, ніж є насправді.
  */
 export async function warmUp(threads: number) {
   const library = allManuscripts();
@@ -48,6 +50,7 @@ export async function warmUp(threads: number) {
   }
 }
 
+// Головна точка входу: перевіряє дані, вибирає спосіб, запускає, порівнює результати й зберігає новий текст.
 export async function execute(
   toolId: ToolId,
   manuscriptId: string | null,

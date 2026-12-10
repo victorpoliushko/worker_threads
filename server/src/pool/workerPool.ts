@@ -34,6 +34,7 @@ export class WorkerPool {
   readonly ready: Promise<void>;
   startupMs = 0;
 
+  // Запускає `size` потоків; `ready` виконується, коли всі вони повідомили, що готові.
   constructor(readonly size: number) {
     const t0 = performance.now();
     const readies: Promise<void>[] = [];
@@ -47,6 +48,7 @@ export class WorkerPool {
       readies.push(
         new Promise<void>((resolve, reject) => {
           worker.once('error', reject);
+          // Відповідь потоку: звільняємо слот, віддаємо результат і роздаємо наступні задачі з черги.
           worker.on('message', (msg: FromWorker) => {
             if (msg.kind === 'ready') {
               slot.busy = false;
@@ -71,6 +73,7 @@ export class WorkerPool {
     });
   }
 
+  // Роздає задачі з черги всім вільним потокам.
   private dispatch() {
     for (const slot of this.slots) {
       if (slot.busy) continue;
@@ -84,7 +87,7 @@ export class WorkerPool {
     }
   }
 
-  /** Run one task on the next free worker. */
+  /** Виконує одну задачу на наступному вільному потоці. */
   run<K extends TaskKind>(kind: K, payload: TaskPayload<K>): Promise<TaskResult<K>> {
     return new Promise((resolve, reject) => {
       this.queue.push({ kind, payload, resolve: resolve as (r: unknown) => void, reject });
@@ -92,19 +95,22 @@ export class WorkerPool {
     });
   }
 
-  /** Run many tasks in parallel; results keep the order of payloads. */
+  /** Виконує багато задач паралельно; результати йдуть у тому ж порядку, що й вхідні дані. */
   runAll<K extends TaskKind>(kind: K, payloads: TaskPayload<K>[]): Promise<TaskResult<K>[]> {
     return Promise.all(payloads.map((p) => this.run(kind, p)));
   }
 
+  // Обнуляє статистику роботи потоків.
   resetStats() {
     for (const s of this.slots) s.stat = { worker: s.label, tasks: 0, busyMs: 0 };
   }
 
+  // Копія статистики: скільки задач і скільки часу виконав кожен потік.
   stats(): WorkerStat[] {
     return this.slots.map((s) => ({ ...s.stat }));
   }
 
+  // Зупиняє всі потоки пулу.
   async destroy() {
     await Promise.all(this.slots.map((s) => s.worker.terminate()));
   }
